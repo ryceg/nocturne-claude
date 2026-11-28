@@ -1,0 +1,5 @@
+{
+  "name": "nocturne-claude",
+  "owner": { "name": "ryceg" },
+  "plugins": [{ "name": "nocturne-sky", "source": "./" }]
+}

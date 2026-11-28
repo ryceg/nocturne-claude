@@ -1,0 +1,51 @@
+{
+  "name": "nocturne-sky",
+  "version": "0.5.0",
+  "description": "A night-sky backdrop drawn from your Nocturne glucose readings and forecast",
+  "author": {
+    "name": "ryceg"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": "https://github.com/ryceg/nocturne-claude",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "Nocturne URL",
+      "description": "Your Nocturne instance, e.g. https://you.nocturne.run. Then run /nocturne-connect to link it with a device code. Leave empty to show the public demo.",
+      "default": ""
+    },
+    "units": {
+      "type": "string",
+      "title": "Units",
+      "description": "How readings are shown",
+      "options": [
+        "mg/dL",
+        "mmol/L"
+      ],
+      "default": "mg/dL"
+    },
+    "look": {
+      "type": "string",
+      "title": "Look",
+      "description": "Night sky draws the mod's own sky and colors. Plain keeps just the numbers and lets your own theme show. /nocturne-look switches it.",
+      "options": [
+        "Night sky",
+        "Plain"
+      ],
+      "default": "Night sky"
+    },
+    "chatWidth": {
+      "type": "number",
+      "title": "Message box width (px)",
+      "description": "How wide the message box is; the stat columns sit just outside it, and fold into the top right when the window is too narrow for them.",
+      "default": 768
+    },
+    "sidebarWidth": {
+      "type": "number",
+      "title": "Sidebar width (px)",
+      "description": "Width of the app's sidebar, which the backdrop runs under. Set 0 if you keep it collapsed.",
+      "default": 288
+    }
+  }
+}
