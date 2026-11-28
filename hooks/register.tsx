@@ -222,8 +222,11 @@ async function poll($: EngineInterface, cfg: Config, isRetry = false): Promise<v
     const optional = (path: string) => get(path).catch(() => undefined)
     const from = new Date(now - (isSlow ? 24.25 : 3.25) * 3600000).toISOString()
 
+    // The time window decides which readings come back. The limit only has to
+    // be high enough that the API's paging never cuts the window short, even
+    // for a sensor that uploads every minute.
     const [g, p, sum, bolus, carbs, state] = await Promise.all([
-      get(`/api/v4/glucose/sensor?from=${encodeURIComponent(from)}&limit=${isSlow ? 340 : 60}&sort=timestamp_desc`),
+      get(`/api/v4/glucose/sensor?from=${encodeURIComponent(from)}&limit=${isSlow ? 3000 : 500}&sort=timestamp_desc`),
       optional('/api/v4/predictions'),
       optional('/api/v4/summary'),
       optional('/api/v4/insulin/boluses?limit=20&sort=timestamp_desc'),
