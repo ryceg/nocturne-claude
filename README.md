@@ -7,7 +7,7 @@ A Claude Desktop backdrop drawn from your Nocturne data: a night sky (a pale daw
 - **Under the message box:** a small sparkline of the last 3 hours plus the forecast. It follows the box's own layout rules (centered right of the sidebar, at most `chatWidth` wide, padded in narrow windows), so it stays attached as the window resizes. In a terminal it is a row of block characters above the prompt.
 - **Narrow windows:** the columns fold into one line in the top right.
 
-Range colors follow the thresholds set in your Nocturne. Data refreshes every minute.
+Range colors follow the thresholds set in your Nocturne.
 
 
 ## Install
@@ -27,6 +27,10 @@ claude plugin install nocturne-sky --marketplace ryceg/nocturne-claude
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `ryceg/nocturne-claude`, then Add plugin.
 
 Answer `y` to add the marketplace, then pick a scope. Then link your Nocturne with `/nocturne-connect your-instance.example`.
+
+## Realtime
+
+With Node.js 22 or newer on your computer, the mod keeps a live connection to your Nocturne. New readings, device status and treatments show the moment they land, and the corner says `live`. It runs a small helper with `node`, which subscribes to Nocturne's Socket.IO `/storage` namespace with the mod's access token, the same way AAPS and xDrip+ do. Nocturne joins it only to the collections that token may read. The token is passed on the helper's standard input, never on its command line. If Node isn't there, or the connection drops, the mod checks once a minute instead and retries the connection with growing pauses. Turn it off with the `realtime` setting. Realtime runs wherever Claude Code itself runs on your machine (the desktop app and terminal), not in the mobile app.
 
 ## Using it with your own theme
 
@@ -50,6 +54,7 @@ The refresh token is kept in the mod's own store (`$.store`), shared by every Cl
 | `url` | Your Nocturne instance, e.g. `https://you.nocturne.run`. Empty shows the public demo. |
 | `units` | `mg/dL` or `mmol/L`. |
 | `look` | `Night sky` or `Plain`. `/nocturne-look` switches it. |
+| `realtime` | Keep a live connection for instant updates (default on, needs Node.js 22+). |
 | `chatWidth` | Width of the message box in px (default 768). The stat columns sit just outside it. |
 | `sidebarWidth` | Width of the app's sidebar in px (default 288). The backdrop runs under it, so the layout centers on the room to its right. A mod can't see the sidebar, so after resizing or collapsing it run `/nocturne-sidebar wider`, `narrower` or `hidden` (or a number) until the sparkline sits under the message box. |
 

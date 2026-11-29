@@ -49,6 +49,8 @@ export type Sky = {
   link: { userCode: string; uri: string; expiresAt: number } | null
   // No grant yet: the person needs to run /nocturne-connect.
   needsLink: boolean
+  // The realtime socket is connected, so new readings arrive as they land.
+  isLive?: boolean
 }
 
 declare module 'claude-code' {

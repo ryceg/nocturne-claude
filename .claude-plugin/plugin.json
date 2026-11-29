@@ -1,6 +1,6 @@
 {
   "name": "nocturne-sky",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "A night-sky backdrop drawn from your Nocturne glucose readings and forecast",
   "author": {
     "name": "ryceg"
@@ -46,6 +46,12 @@
       "title": "Sidebar width (px)",
       "description": "Width of the app's sidebar, which the backdrop runs under. Set 0 if you keep it collapsed.",
       "default": 288
+    },
+    "realtime": {
+      "type": "boolean",
+      "title": "Realtime updates",
+      "description": "Keep a live connection to Nocturne (needs Node.js 22 or newer) so new readings show the moment they land. Off, it checks once a minute.",
+      "default": true
     }
   }
 }

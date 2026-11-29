@@ -235,7 +235,9 @@ export function buildScene(sky: Sky, now: number, s: Settings): string {
           ? 'waiting for readings'
           : isStale
             ? `no new readings · ${ago(minutesOld)}`
-            : ago(minutesOld),
+            : sky.isLive
+              ? `live · ${ago(minutesOld)}`
+              : ago(minutesOld),
   )
   const brand = sky.isDemo ? 'Nocturne demo' : 'Nocturne'
 
@@ -390,7 +392,17 @@ export function buildScene(sky: Sky, now: number, s: Settings): string {
     th?.cob != null ? `COB ${units(th.cob, 0)} g` : null,
     fore ? `→ ${format(fore.eventualBg, u)} eventual` : null,
   ].filter((line): line is string => line !== null)
-  const shortStatus = sky.error ? 'error' : sky.needsLink ? 'not linked' : latest === undefined ? 'waiting' : isStale ? 'stale' : ago(minutesOld)
+  const shortStatus = sky.error
+    ? 'error'
+    : sky.needsLink
+      ? 'not linked'
+      : latest === undefined
+        ? 'waiting'
+        : isStale
+          ? 'stale'
+          : sky.isLive
+            ? `live · ${ago(minutesOld)}`
+            : ago(minutesOld)
   const uri = link ? link.uri.replace(/^https?:\/\//, '') : ''
   const slash = uri.indexOf('/')
   const compact = link

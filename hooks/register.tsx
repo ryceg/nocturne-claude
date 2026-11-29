@@ -5,6 +5,7 @@ import type { Forecast, Range24, Reading, Sky, Therapy, Thresholds } from '../ty
 import { accessToken, disconnect, expireAccess, pollDevice, readGrant, readPending, startDevice } from './auth'
 import type { Pending } from './auth'
 import { makeColors } from './make-colors.js'
+import { REALTIME_HELPER } from './realtime-helper'
 import { buildScene, format, textSparkline } from './scene'
 import type { Settings } from './scene'
 
@@ -25,6 +26,7 @@ const EMPTY: Sky = {
   checkedAt: 0,
   link: null,
   needsLink: false,
+  isLive: false,
 }
 
 const sky = atom({ plugin: 'nocturne-sky', key: 'sky' } as const, EMPTY, { shape: 'sky-3' })
@@ -121,6 +123,12 @@ type Config = {
   // The poller for a device code being approved, while there is one.
   linking?: Timer
   polls: number
+  // Realtime: whether to try it, whether the socket is up, when the last
+  // full fetch ran, and the pending debounced refresh.
+  realtime: boolean
+  isLive: boolean
+  lastFetch: number
+  refresh?: Timer
 }
 
 // "you.nocturne.run", "https://you.nocturne.run/" or a pasted page URL all
@@ -151,6 +159,9 @@ function configure(options: PluginOptions): Config {
       look: options.look === 'Plain' ? 'plain' : 'sky',
     },
     polls: 0,
+    realtime: options.realtime !== false,
+    isLive: false,
+    lastFetch: 0,
   }
 }
 
@@ -205,8 +216,9 @@ function rangeOf(readings: Reading[], t: Thresholds): Range24 {
 
 // One look at the server: readings, forecast, what's on board and the kit.
 async function poll($: EngineInterface, cfg: Config, isRetry = false): Promise<void> {
-  const { host, isDemo, settings } = cfg
+  const { host, isDemo } = cfg
   const now = await $.clock.now()
+  cfg.lastFetch = now
   try {
     const token = await bearer($, cfg)
     if (token === undefined) {
@@ -293,11 +305,111 @@ async function poll($: EngineInterface, cfg: Config, isRetry = false): Promise<v
       checkedAt: now,
       link: null,
       needsLink: false,
+      isLive: cfg.isLive,
     }))
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     // Keep the last readings on screen; the scene greys them as they age.
     await update($, sky, prev => ({ ...prev, error: message, isDemo, checkedAt: now }))
+  }
+}
+
+// The minute tick: a full fetch, unless the socket is live and one ran in the
+// last five minutes, in which case only redraw so "min ago" moves on.
+const LIVE_FETCH_MS = 5 * 60_000
+
+async function tick($: EngineInterface, cfg: Config): Promise<void> {
+  const now = await $.clock.now()
+  if (cfg.isLive && now - cfg.lastFetch < LIVE_FETCH_MS) {
+    await update($, sky, prev => ({ ...prev, checkedAt: now }))
+
+    return
+  }
+  await poll($, cfg)
+}
+
+async function setLive($: EngineInterface, cfg: Config, isLive: boolean): Promise<void> {
+  if (cfg.isLive === isLive) return
+  cfg.isLive = isLive
+  await update($, sky, prev => ({ ...prev, isLive }))
+}
+
+// A change arrived: refresh once things settle, so a burst of writes (a
+// reading, then the loop's device status) costs one fetch.
+function scheduleRefresh($: EngineInterface, cfg: Config): void {
+  cfg.refresh?.cancel()
+  cfg.refresh = $.clock.after(1500, () => {
+    cfg.refresh = undefined
+    void poll($, cfg)
+  })
+}
+
+// Holds the realtime connection for the session: starts the helper with the
+// current token, reacts to what it prints, and starts it again when it ends
+// (a dropped socket, an expired token), backing off between tries. Polling
+// carries on underneath whatever happens here.
+async function runRealtime($: EngineInterface, cfg: Config): Promise<void> {
+  let backoff = 5_000
+  for (;;) {
+    try {
+      const token = await bearer($, cfg).catch(() => undefined)
+      if (token === undefined) {
+        // Not linked yet: look again in a minute.
+        await $.clock.sleep(60_000)
+        continue
+      }
+      let wasReady = false
+      let failure = ''
+      let buffer = ''
+      const helper = $.process.spawn({
+        argv: ['node', '-e', REALTIME_HELPER],
+        input: JSON.stringify({ host: cfg.host, token }),
+      })
+      for await (const { stream, text } of helper) {
+        if (stream !== 'stdout') continue
+        buffer += text
+        let nl: number
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, nl).trim()
+          buffer = buffer.slice(nl + 1)
+          let msg: { type?: string; col?: string | null; reason?: string }
+          try {
+            msg = JSON.parse(line)
+          } catch {
+            continue
+          }
+          if (msg.type === 'ready') {
+            wasReady = true
+            backoff = 5_000
+            await setLive($, cfg, true)
+          } else if (msg.type === 'change') {
+            scheduleRefresh($, cfg)
+          } else if (msg.type === 'error') {
+            failure = msg.reason ?? 'unknown'
+          }
+        }
+      }
+      await setLive($, cfg, false)
+      if (/node too old/.test(failure)) {
+        $.ui.log(`nocturne-sky: realtime off: ${failure}`)
+
+        return
+      }
+      if (/did not accept the token/.test(failure) && !cfg.isDemo) await expireAccess($, cfg.host)
+      if (!wasReady) $.ui.log(`nocturne-sky: realtime unavailable: ${failure || 'helper ended'}`, { to: 'debug' })
+    } catch (error) {
+      // Node isn't installed, or the mod is unloading: either way, stop.
+      await setLive($, cfg, false).catch(() => undefined)
+      $.ui.log(`nocturne-sky: realtime off: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
+
+      return
+    }
+    try {
+      await $.clock.sleep(backoff)
+    } catch {
+      return
+    }
+    backoff = Math.min(backoff * 3, 5 * 60_000)
   }
 }
 
@@ -376,7 +488,8 @@ export const register: Register = (on, options) => {
 
     void poll($, cfg)
     void watchLink($, cfg)
-    $.clock.every(POLL_MS, () => poll($, cfg))
+    $.clock.every(POLL_MS, () => tick($, cfg))
+    if (cfg.realtime) void runRealtime($, cfg)
 
     return next(e)
   })
